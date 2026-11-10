@@ -1,3 +1,4 @@
+```
 <!DOCTYPE html>
 <html lang="id" class="scroll-smooth">
 <head>
@@ -249,6 +250,26 @@
                         <p class="text-sm text-gray-500 font-medium">Kepala SMK Al Muttaqin</p>
                     </div>
                 </div>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- AGENDA SEKOLAH: data diambil dari Google Spreadsheet melalui Apps Script -->
+    <section id="agenda" class="py-12 md:py-16 px-4 bg-gray-50 border-y border-gray-100">
+        <div class="max-w-[1200px] mx-auto">
+            <div class="flex flex-col md:flex-row md:justify-between md:items-end mb-8 gap-4">
+                <div>
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="w-10 h-1 bg-accent"></div>
+                        <span class="text-primary text-xs font-bold uppercase tracking-widest">Kalender Kegiatan</span>
+                    </div>
+                    <h2 class="text-3xl font-bold text-darktext">Agenda Sekolah</h2>
+                    <p class="text-gray-500 text-sm mt-1">Informasi kegiatan dan agenda terbaru SMK Al Muttaqin</p>
+                </div>
+            </div>
+            <div id="api-agenda" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <p class="col-span-full text-center text-gray-400 italic py-8">Memuat agenda sekolah...</p>
             </div>
         </div>
     </section>
@@ -727,11 +748,79 @@
                     }
                 } catch (e) { console.log("Error Fasilitas:", e); }
             }
+
+            // FUNGSI LOAD AGENDA SEKOLAH DARI SHEET "Agenda"
+            async function loadAgenda() {
+                const container = document.getElementById('api-agenda');
+                if (!container) return;
+
+                const safeText = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[char]));
+
+                const pick = (item, keys) => {
+                    for (const key of keys) {
+                        if (item[key] !== undefined && item[key] !== null && String(item[key]).trim() !== '') {
+                            return String(item[key]).trim();
+                        }
+                    }
+                    return '';
+                };
+
+                try {
+                    const response = await fetch(BASE_API_URL + "?sheet=Agenda&v=" + Date.now());
+                    if (!response.ok) throw new Error("HTTP " + response.status);
+
+                    const result = await response.json();
+                    if (result.status !== "success" || !Array.isArray(result.data) || result.data.length === 0) {
+                        container.innerHTML = `
+                            <div class="col-span-full bg-white border border-dashed border-gray-300 rounded-xl p-8 text-center">
+                                <i class="far fa-calendar-alt text-3xl text-gray-300 mb-3"></i>
+                                <p class="text-gray-500 text-sm">Belum ada agenda sekolah yang dipublikasikan.</p>
+                            </div>`;
+                        return;
+                    }
+
+                    container.innerHTML = result.data.map((item) => {
+                        const tanggal = pick(item, ['Tanggal', 'tanggal', 'Tgl', 'tgl']);
+                        const bulan = pick(item, ['Bulan Tahun', 'Bulantahun', 'bulantahun', 'Bulan/Tahun', 'Bulan']);
+                        const nama = pick(item, ['Nama Acara', 'NamaAcara', 'namaacara', 'Nama', 'nama', 'Agenda', 'agenda']) || 'Kegiatan Sekolah';
+                        const waktu = pick(item, ['Waktu', 'waktu', 'Jam', 'jam']);
+                        const lokasi = pick(item, ['Lokasi', 'lokasi', 'Tempat', 'tempat']);
+
+                        return `
+                            <article class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm hover:shadow-lg hover:border-primary transition-all duration-300">
+                                <div class="flex items-start gap-4">
+                                    <div class="shrink-0 w-14 h-14 rounded-xl bg-green-50 text-primary flex flex-col items-center justify-center">
+                                        <i class="far fa-calendar-check text-xl"></i>
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-primary text-xs font-bold uppercase tracking-wider mb-1">${safeText([tanggal, bulan].filter(Boolean).join(' ')) || 'Agenda Sekolah'}</p>
+                                        <h3 class="text-darktext font-bold text-base leading-snug">${safeText(nama)}</h3>
+                                    </div>
+                                </div>
+                                <div class="mt-4 pt-4 border-t border-gray-100 space-y-2 text-sm text-gray-500">
+                                    ${waktu ? `<p class="flex items-center gap-2"><i class="far fa-clock text-primary w-4"></i><span>${safeText(waktu)}</span></p>` : ''}
+                                    ${lokasi ? `<p class="flex items-center gap-2"><i class="fas fa-map-marker-alt text-primary w-4"></i><span>${safeText(lokasi)}</span></p>` : ''}
+                                </div>
+                            </article>`;
+                    }).join('');
+                } catch (error) {
+                    console.error('Gagal memuat Agenda:', error);
+                    container.innerHTML = `
+                        <p class="col-span-full text-center text-red-400 text-sm py-8">
+                            Agenda belum dapat dimuat. Silakan coba beberapa saat lagi.
+                        </p>`;
+                }
+            }
+
             // Initialize App
             loadPengumuman();
             loadBeritaUtama();
             loadFasilitas();
+            loadAgenda();
         });
     </script>
 </body>
 </html>
+```
