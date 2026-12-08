@@ -631,82 +631,93 @@
                 }, 300);
             };
 
-            // FUNGSI LOAD BERITA UTAMA
+            // FUNGSI LOAD SEMUA KABAR SEKOLAH
             async function loadBeritaUtama() {
                 const container = document.getElementById('api-berita-utama');
                 if (!container) return;
-                
+
+                // Hindari teks dari spreadsheet dibaca sebagai HTML.
+                const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[char]));
+
                 try {
                     const result = await gvizFetch("Berita");
-                    
-                    if (result.status === "success" && result.data.length > 0) {
-                        const beritaTerbaru = result.data[0]; 
-                        const judul = beritaTerbaru.Judul || "Berita Pendidikan";
-                        const linkEksternal = beritaTerbaru.Link || beritaTerbaru.URL || beritaTerbaru.Url || beritaTerbaru.Tautan || beritaTerbaru['Link Berita'] || '';
-                        const linkBerita = linkEksternal.trim() !== '' ? linkEksternal : `baca.html?judul=${encodeURIComponent(judul)}`;
-                        const targetBlank = linkEksternal.trim() !== '' ? 'target="_blank"' : '';
+                    const daftarBerita = (result && result.status === "success" && Array.isArray(result.data))
+                        ? result.data.filter(item => item && (item.Judul || item.Ringkasan || item.Tanggal))
+                        : [];
 
-                        let ringkasan = beritaTerbaru.Ringkasan || "";
-                        if (ringkasan.includes("http://") || ringkasan.includes("https://")) {
-                            ringkasan = "Simak informasi dan berita pendidikan terbaru selengkapnya di portal kami.";
-                        } else if (ringkasan === "") {
-                            ringkasan = "Klik judul di atas untuk membaca detail informasi ini.";
-                        }
-                        
-                        let tanggalAsli = beritaTerbaru.Tanggal || "-";
-                        let tanggalBersih = tanggalAsli;
-                        if (tanggalAsli !== "-") {
-                            const parsedDate = new Date(tanggalAsli);
-                            if (!isNaN(parsedDate)) tanggalBersih = parsedDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-                        }
-                        
-                        const penulis = beritaTerbaru.Penulis || "Admin";
-                        
+                    if (daftarBerita.length > 0) {
+                        // Urutkan berdasarkan tanggal terbaru. Jika tanggal tidak terbaca,
+                        // pertahankan urutan yang dikirim Google Spreadsheet.
+                        daftarBerita.sort((a, b) => {
+                            const waktuA = Date.parse(a.Tanggal || '') || 0;
+                            const waktuB = Date.parse(b.Tanggal || '') || 0;
+                            return waktuB - waktuA;
+                        });
+
+                        const itemBerita = daftarBerita.map((berita, index) => {
+                            const judul = berita.Judul || 'Berita Pendidikan';
+                            const linkEksternal = berita.Link || berita.URL || berita.Url || berita.Tautan || berita['Link Berita'] || '';
+                            const linkBersih = String(linkEksternal).trim();
+                            const linkValid = /^https?:\/\//i.test(linkBersih);
+                            const linkBerita = linkValid ? linkBersih : `baca.html?judul=${encodeURIComponent(judul)}`;
+                            const targetBlank = linkValid ? ' target="_blank" rel="noopener noreferrer"' : '';
+
+                            let ringkasan = berita.Ringkasan || 'Klik judul untuk membaca detail informasi ini.';
+                            if (/https?:\/\//i.test(ringkasan)) {
+                                ringkasan = 'Simak informasi dan berita pendidikan terbaru selengkapnya di portal kami.';
+                            }
+
+                            const tanggalAsli = berita.Tanggal || '-';
+                            const parsedDate = Date.parse(tanggalAsli);
+                            const tanggalBersih = tanggalAsli !== '-' && !isNaN(parsedDate)
+                                ? new Date(parsedDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+                                : tanggalAsli;
+                            const penulis = berita.Penulis || 'Admin';
+
+                            return `
+                                <article class="py-4 ${index === 0 ? 'pt-2' : 'border-t border-white/15'}">
+                                    <a href="${escapeHtml(linkBerita)}"${targetBlank} class="block font-bold text-lg leading-snug hover:text-green-300 transition-colors">
+                                        ${escapeHtml(judul)}
+                                    </a>
+                                    <p class="text-gray-300 text-sm mt-2 line-clamp-2">${escapeHtml(ringkasan)}</p>
+                                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-300 mt-3">
+                                        <span><i class="fas fa-user-edit text-secondary mr-1"></i>${escapeHtml(penulis)}</span>
+                                        <span><i class="far fa-calendar-alt text-accent mr-1"></i>${escapeHtml(tanggalBersih)}</span>
+                                    </div>
+                                </article>`;
+                        }).join('');
+
                         container.innerHTML = `
-                        <div class="relative bg-black/60 backdrop-blur-sm border border-white/20 p-8 rounded-xl text-white shadow-2xl lg:-mt-10 hover:bg-black/70 transition duration-300 flex flex-col h-full">
+                            <div class="relative bg-black/60 backdrop-blur-sm border border-white/20 p-6 md:p-8 rounded-xl text-white shadow-2xl lg:-mt-10 hover:bg-black/70 transition duration-300 flex flex-col">
+                                <div class="absolute -top-4 -left-4 bg-accent text-darktext px-4 py-1.5 rounded-2xl text-xs font-bold shadow-lg flex items-center gap-2">
+                                    <i class="far fa-dot-circle"></i> Kabar Sekolah
+                                    <span class="bg-black/10 rounded-full px-2 py-0.5">${daftarBerita.length}</span>
+                                </div>
+                                <div class="mt-3 max-h-[430px] overflow-y-auto pr-2 custom-scrollbar">
+                                    ${itemBerita}
+                                </div>
+                                <a href="berita.html" class="block w-full text-center bg-white/20 hover:bg-primary text-white font-bold py-3 rounded-lg transition-colors border border-white/10 shadow-sm text-sm mt-4">
+                                    Lihat Semua Berita <i class="fas fa-arrow-right ml-1"></i>
+                                </a>
+                            </div>`;
+                    } else {
+                        throw new Error('Data Berita Kosong');
+                    }
+                } catch (e) {
+                    console.log('Error Berita:', e);
+                    container.innerHTML = `
+                        <div class="relative bg-black/60 backdrop-blur-sm border border-white/20 p-8 rounded-xl text-white shadow-2xl lg:-mt-10">
                             <div class="absolute -top-4 -left-4 bg-accent text-darktext px-4 py-1.5 rounded-2xl text-xs font-bold shadow-lg flex items-center gap-2">
                                 <i class="far fa-dot-circle"></i> Kabar Sekolah
                             </div>
-                            
-                            <a href="${linkBerita}" ${targetBlank} class="block mt-2 hover:text-green-300 transition-colors cursor-pointer">
-                                <h2 class="text-[24px] font-bold leading-tight line-clamp-2" title="${judul}">${judul}</h2>
-                            </a>
-                            
-                            <p class="text-gray-300 text-sm mt-3 mb-6 line-clamp-3 flex-grow">${ringkasan}</p>
-                            
-                            <div class="flex items-center justify-between border-t border-white/20 pt-4 mb-6">
-                                <div class="flex items-center gap-4 text-xs font-medium text-gray-300 w-full">
-                                    <div class="flex items-center gap-1.5 truncate max-w-[55%]" title="${penulis}">
-                                        <i class="fas fa-user-edit text-secondary shrink-0"></i> 
-                                        <span class="truncate">${penulis}</span>
-                                    </div>
-                                    <div class="flex items-center gap-1.5 shrink-0">
-                                        <i class="far fa-calendar-alt text-accent shrink-0"></i> 
-                                        <span>${tanggalBersih}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <a href="berita.html" class="block w-full text-center bg-white/20 hover:bg-primary text-white font-bold py-3 rounded-lg transition-colors border border-white/10 shadow-sm text-sm mt-auto">
+                            <h2 class="text-xl font-bold mt-2 leading-tight">Belum ada kabar sekolah</h2>
+                            <p class="text-gray-300 text-sm mt-3 mb-6">Informasi terbaru sekolah akan ditampilkan di bagian ini.</p>
+                            <a href="berita.html" class="block w-full text-center bg-white/20 hover:bg-primary text-white font-bold py-3 rounded-lg transition-colors border border-white/10 shadow-sm text-sm mt-4">
                                 Lihat Semua Berita <i class="fas fa-arrow-right ml-1"></i>
                             </a>
                         </div>`;
-                    } else { 
-                        throw new Error("Data Berita Kosong"); 
-                    }
-                } catch (e) {
-                    console.log("Error Berita:", e);
-                    container.innerHTML = `
-                    <div class="relative bg-black/60 backdrop-blur-sm border border-white/20 p-8 rounded-xl text-white shadow-2xl lg:-mt-10">
-                        <div class="absolute -top-4 -left-4 bg-accent text-darktext px-4 py-1.5 rounded-2xl text-xs font-bold shadow-lg flex items-center gap-2">
-                            <i class="far fa-dot-circle"></i> Info Sekolah
-                        </div>
-                        <h2 class="text-[24px] font-bold mt-2 leading-tight">Selamat Datang di SMK Al Muttaqin</h2>
-                        <p class="text-gray-300 text-sm mt-3 mb-6">Dapatkan informasi terbaru mengenai kegiatan belajar mengajar di portal resmi kami.</p>
-                        <a href="berita.html" class="block w-full text-center bg-white/20 hover:bg-primary text-white font-bold py-3 rounded-lg transition-colors border border-white/10 shadow-sm text-sm mt-4">
-                            Lihat Semua Berita <i class="fas fa-arrow-right ml-1"></i>
-                        </a>
-                    </div>`;
                 }
             }
 
